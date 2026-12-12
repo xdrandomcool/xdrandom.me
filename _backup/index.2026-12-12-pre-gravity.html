@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>xdrandom — Kód, hálózat, homelab</title>
+<meta name="description" content="Full-stack fejlesztés, hálózatépítés és egy saját Proxmox klaszter, amin minden élesben fut: AI eszközök, monitorozás, smart home.">
+<link rel="canonical" href="https://xdrandom.me/">
+<meta name="robots" content="index, follow">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="color-scheme" content="light">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="xdrandom">
+<meta property="og:locale" content="hu_HU">
+<meta property="og:url" content="https://xdrandom.me/">
+<meta property="og:title" content="xdrandom — Kód, hálózat, homelab">
+<meta property="og:description" content="Full-stack fejlesztés, hálózatépítés és egy saját Proxmox klaszter, amin minden élesben fut.">
+<meta property="og:image" content="https://xdrandom.me/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="xdrandom — Kód. Hálózat. Homelab.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/vendor/allo/AlloVariable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="/vendor/wobli/engine.js">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>
+  (function () {
+    var r = document.documentElement;
+    r.classList.add('js');
+    // téma és belépő: festés előtt, hogy ne villanjon
+    try { if (localStorage.getItem('xd-theme') === 'dark') r.classList.add('dark'); } catch (e) {}
+    try { if (sessionStorage.getItem('xd-intro')) r.classList.add('no-intro'); } catch (e) {}
+  })();
+  // régi service workerek és cache-ek takarítása
+  if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister()));
+  if ('caches' in window) caches.keys().then(ks => ks.forEach(k => caches.delete(k)));
+</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"xdrandom","url":"https://xdrandom.me/","inLanguage":"hu"}</script>
+<style>
+/* ============================================================
+   xdrandom.me — "Signal"
+   - fehér alap, fekete szöveg, szürke másodlagos szöveg
+   - egyetlen éles kiemelőszín: --accent, lásd lent
+   - két betű: Allo (a nagy méret és a folyószöveg),
+     DM Mono (minden címke, menü, óra), csupa nagybetű
+   - szándékosan kicsi típusskála: 10 / 11 / 14 px + egy nagy méret
+   - rajzok: wobli canvas motor (vendor/wobli, MIT), szürkében
+   ============================================================ */
+@font-face {
+  font-family: "Allo";
+  src: url("/vendor/allo/AlloVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #FFFFFF;
+  --fg: #000000;
+  /* #737373: a stúdió-szürke, de fehéren még 4.7:1, így kis betűnél is AA */
+  --grey: #737373;
+  --grey-ui: #5E5E5E;
+  --line: #E6E6E6;
+  --plate: #F3F3F3;
+  --glass: #E2E2E29E;
+  --glass-blur: blur(14px) saturate(1.4);
+  --track: #D2D2D29E;
+  --tag: #1A1A1A;
+  --tag-fg: #A6A6A6;
+  /* --accent: "APC zöld". Az SC/APC optikai csatlakozó háza zöld, és a link LED is
+     zölden ég, ha a vonal él. A saját kezűleg lefektetett single-mode optika színe,
+     a "fut" jele. Csak felületként és jelzésként szerepel (betöltő, kijelölés,
+     állapotpont, csomagok), szövegszínként fehéren soha. */
+  --accent: #00E25B;
+  --on-accent: #000000;
+
+  --sans: "Allo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "DM Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --t-label: 10px;
+  --t-small: 11px;
+  --t-body: 14px;
+  --t-big: clamp(26px, 2.93vw, 40px);
+
+  --pad: 24px;
+  --gap: 24px;
+  --bar: 64px;
+  --ease: cubic-bezier(.7, 0, .2, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-in: cubic-bezier(.5, 0, .75, 0);
+  --in: 1.2s;
+}
+html.no-intro { --in: .1s; }
+html.dark {
+  color-scheme: dark;
+  --bg: #000000;
+  --fg: #FFFFFF;
+  --grey: #8C8C8C;
+  --grey-ui: #A3A3A3;
+  --line: #222222;
+  --plate: #0E0E0E;
+  --glass: #1D1D1D9E;
+  --track: #3A3A3A9E;
+  --tag: #E8E8E8;
+  --tag-fg: #4D4D4D;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+* { margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 88px; background: var(--bg); overflow-x: clip; }
+html.menu-open { overflow: hidden; }
+body { min-height: 100vh; background: var(--bg); color: var(--fg); font: 400 var(--t-small)/1.35 var(--mono); letter-spacing: .34px; text-transform: uppercase; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; -webkit-tap-highlight-color: transparent; overflow-x: clip; }
+a { color: inherit; text-decoration: none; }
+ul, ol { list-style: none; }
+button { font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; background: none; border: 0; cursor: pointer; }
+svg, canvas { display: block; }
+::selection { background: var(--accent); color: var(--on-accent); }
+:focus-visible { outline: 1.5px solid var(--fg); outline-offset: 3px; border-radius: 3px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.grey { color: var(--grey); }
+.label { font: 400 var(--t-label)/1.3 var(--mono); color: var(--grey); }
+.big { font: 600 var(--t-big)/1.02 var(--sans); letter-spacing: -.012em; text-transform: uppercase; font-variant-numeric: slashed-zero; }
+.copy { font: 400 var(--t-body)/1.6 var(--sans); letter-spacing: 0; text-transform: none; max-width: 36em; }
+.copy.grey { color: var(--grey); }
+
+.skip { position: fixed; left: var(--pad); top: 16px; z-index: 200; padding: 8px 12px; border-radius: 8px; background: var(--fg); color: var(--bg); transform: translateY(-200%); transition: transform .4s var(--ease-out); }
+.skip:focus { transform: none; }
+
+/* soronkénti maszkos belépő: a .ln levágja, a belső span felcsúszik */
+.ln { display: block; overflow: hidden; padding-bottom: .08em; margin-bottom: -.08em; }
+.ln > span { display: block; }
+@keyframes rise { from { transform: translateY(108%); } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(14px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes dash { to { stroke-dashoffset: -32; } }
+@keyframes blink { 50% { opacity: 0; } }
+.js .rv .ln > span { transform: translateY(108%); transition: transform 1.1s var(--ease-out) calc(var(--i, 0) * 70ms); }
+.js .rv.in .ln > span { transform: none; }
+.js .rv.fx, .js .rv .fx { opacity: 0; transform: translateY(16px); transition: opacity .9s var(--ease-out) calc(var(--i, 0) * 70ms), transform 1.1s var(--ease-out) calc(var(--i, 0) * 70ms); }
+.js .rv.fx.in, .js .rv.in .fx { opacity: 1; transform: none; }
+.idle, .idle *, .idle *::before, .idle *::after { animation-play-state: paused !important; }
+
+/* ============================================================
+   BETÖLTŐ: egy rövid villanás a kiemelőszínben, az útvonallal,
+   amin az oldal idáig jött. Tisztán CSS, JS nélkül is lefut.
+   ============================================================ */
+.loader { display: none; }
+.js:not(.no-intro) .loader { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; justify-content: space-between; padding: var(--pad); background: var(--accent); color: var(--on-accent); pointer-events: none; clip-path: inset(0 0 0 0); animation: loader-out .8s var(--ease) .95s forwards; }
+@keyframes loader-out { to { clip-path: inset(0 0 100% 0); visibility: hidden; } }
+.loader .logo { color: inherit; }
+.loader-route { max-width: 22em; }
+.loader-route span { display: inline-block; animation: fade-up .6s var(--ease-out) calc(.08s + var(--i) * 70ms) both; }
+.loader-route i { font-style: normal; opacity: .45; }
+
+/* ============================================================
+   KERET: logó, órák, üveg menü, peremblur, alsó sáv
+   ============================================================ */
+.nav { position: fixed; inset: 0 0 auto; z-index: 30; display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: var(--pad); pointer-events: none; }
+.nav > * { pointer-events: auto; }
+.js .nav, .js .foot { animation: fade .8s var(--ease-out) calc(var(--in) - .1s) both; }
+.blend { color: var(--fg); }
+.nav-left { display: flex; align-items: center; gap: 32px; }
+.logo { display: inline-flex; align-items: baseline; font: 700 16px/1 var(--sans); letter-spacing: -.02em; text-transform: none; white-space: nowrap; }
+.logo span { color: var(--grey); font-weight: 500; }
+.clocks { display: flex; gap: 24px; white-space: nowrap; }
+.clock { display: flex; gap: 6px; font-variant-numeric: tabular-nums; }
+.clock .grey { color: var(--grey); }
+
+.links { position: relative; display: flex; padding: 3px; border-radius: 10px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.links a { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border-radius: 7px; color: var(--grey-ui); white-space: nowrap; transition: color .2s; }
+.links a small { font-size: var(--t-label); color: var(--grey); }
+.links a:hover, .links a[aria-current="true"] { color: var(--fg); }
+.links-mark { position: absolute; top: 3px; bottom: 3px; left: 0; width: var(--w, 0); transform: translateX(var(--x, 0)); border-radius: 7px; background: var(--bg); opacity: 0; transition: transform .5s var(--ease-out), width .5s var(--ease-out), opacity .3s; }
+.links.has-mark .links-mark { opacity: 1; }
+.menu-btn { display: none; min-height: 36px; padding: 0 14px; border-radius: 10px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+
+.menu { position: fixed; inset: 0; z-index: 28; display: none; flex-direction: column; justify-content: flex-end; gap: 40px; padding: 120px var(--pad) calc(var(--bar) + 40px + env(safe-area-inset-bottom)); background: var(--bg); visibility: hidden; opacity: 0; transition: opacity .4s var(--ease-out), visibility 0s linear .4s; }
+.menu.open { visibility: visible; opacity: 1; transition: opacity .4s var(--ease-out), visibility 0s; }
+.menu-links { display: grid; gap: 4px; }
+.menu-links a { display: flex; align-items: baseline; gap: 14px; padding: 4px 0; }
+.menu-links small { font: 400 var(--t-label)/1 var(--mono); color: var(--grey); min-width: 2.4em; }
+.menu-links .ln > span { transform: translateY(108%); transition: transform .8s var(--ease-out) calc(var(--i) * 60ms); }
+.menu.open .menu-links .ln > span { transform: none; }
+.menu-foot { display: flex; flex-wrap: wrap; gap: 20px; }
+.menu-foot a { display: inline-flex; align-items: center; min-height: 40px; }
+
+/* progresszív peremblur: öt réteg, egyre erősebb blur a szél felé */
+.edge { position: fixed; left: 0; right: 0; z-index: 22; height: clamp(44px, 6.5vh, 76px); pointer-events: none; }
+.edge-t { top: 0; --to: top; }
+.edge-b { bottom: 0; --to: bottom; }
+.edge i { position: absolute; inset: 0; -webkit-backdrop-filter: blur(var(--b)); backdrop-filter: blur(var(--b)); -webkit-mask-image: linear-gradient(to var(--to), transparent var(--f), #000 calc(var(--f) + 20%)); mask-image: linear-gradient(to var(--to), transparent var(--f), #000 calc(var(--f) + 20%)); }
+.edge i:nth-child(1) { --b: 1px; --f: 0%; }
+.edge i:nth-child(2) { --b: 2px; --f: 20%; }
+.edge i:nth-child(3) { --b: 4px; --f: 40%; }
+.edge i:nth-child(4) { --b: 8px; --f: 60%; }
+.edge i:nth-child(5) { --b: 14px; --f: 80%; }
+
+.foot { position: fixed; inset: auto 0 0; z-index: 30; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: var(--pad); padding-bottom: max(var(--pad), env(safe-area-inset-bottom)); pointer-events: none; }
+.foot > * { pointer-events: auto; }
+.backup { display: flex; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hint { justify-self: center; display: flex; gap: 10px; color: var(--grey); white-space: nowrap; transition: opacity .5s var(--ease-out), transform .5s var(--ease-out); }
+.hint.gone { opacity: 0; transform: translateY(8px); pointer-events: none; }
+.theme { justify-self: end; display: flex; align-items: center; gap: 12px; min-height: 32px; white-space: nowrap; }
+.switch { position: relative; width: 32px; height: 16px; border-radius: 40px; background: var(--track); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); transition: background-color .2s; }
+.switch i { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--bg); transition: transform .16s var(--ease-out); }
+.theme[aria-checked="true"] .switch { background: var(--fg); }
+.theme[aria-checked="true"] .switch i { transform: translateX(16px); }
+.theme.flipped .switch i { transition: none; animation: knob-off .42s both; }
+.theme.flipped[aria-checked="true"] .switch i { animation-name: knob-on; }
+@keyframes knob-on { 0% { transform: translateX(0) scale(1); animation-timing-function: cubic-bezier(.5,0,.75,.4); } 30% { transform: translateX(5px) scale(1.55,.82); animation-timing-function: cubic-bezier(.2,.6,.35,1); } 68% { transform: translateX(17.5px) scale(.86,1.1); animation-timing-function: cubic-bezier(.4,0,.3,1); } 100% { transform: translateX(16px) scale(1); } }
+@keyframes knob-off { 0% { transform: translateX(16px) scale(1); animation-timing-function: cubic-bezier(.5,0,.75,.4); } 30% { transform: translateX(11px) scale(1.55,.82); animation-timing-function: cubic-bezier(.2,.6,.35,1); } 68% { transform: translateX(-1.5px) scale(.86,1.1); animation-timing-function: cubic-bezier(.4,0,.3,1); } 100% { transform: translateX(0) scale(1); } }
+
+/* egyedi kurzor: négyzetpont különbség-keveréssel + sötét címke, ami kinyílik */
+.cur-dot, .cur-tag { position: fixed; top: 0; left: 0; z-index: 110; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.cur-dot { width: 4px; height: 4px; margin: 14px 0 0 12px; background: #FFFFFF; mix-blend-mode: difference; }
+.cur-on .cur-dot, .cur-on .cur-tag { opacity: 1; }
+.cur-tag b { position: absolute; top: 18px; left: 16px; display: block; padding: 5px 7px; border-radius: 5px; background: var(--tag); color: var(--tag-fg); font: 400 var(--t-label)/1.2 var(--mono); white-space: nowrap; clip-path: inset(0 100% 0 0 round 5px); transform: scale(.7); transform-origin: 0 0; transition: clip-path .22s ease-in, transform .22s ease-in; }
+.cur-tag.show b { clip-path: inset(0 round 5px); transform: none; transition: clip-path .42s var(--ease-out), transform .42s var(--ease-out); }
+.cur-tag.left b { left: auto; right: -12px; transform-origin: 100% 0; clip-path: inset(0 0 0 100% round 5px); }
+.cur-tag.left.show b { clip-path: inset(0 round 5px); }
+.cur-tag b em { font-style: normal; color: var(--bg); }
+html.dark .cur-tag b em { color: #000; }
+@media (hover: none), (pointer: coarse) { .cur-dot, .cur-tag { display: none; } }
+
+/* állapotpont: a kiemelőszín csak itt, kis felületként */
+.st { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.st::before { content: ""; flex: none; width: 6px; height: 6px; background: var(--accent); }
+.st.off::before { background: transparent; box-shadow: inset 0 0 0 1px var(--grey); }
+.stk { display: flex; flex-wrap: wrap; gap: 2px 0; color: var(--grey); }
+.stk li:not(:last-child)::after { content: ","; margin-right: .5em; }
+.out-link { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; background: linear-gradient(currentColor, currentColor) 0 calc(100% - 7px) / 0 1px no-repeat; transition: background-size .5s var(--ease-out); }
+.out-link:hover, .out-link:focus-visible { background-size: 100% 1px; }
+.out-link .grey { transition: color .2s; }
+
+.art { width: var(--s, 120px); height: auto; aspect-ratio: 1; flex: none; }
+html.dark canvas.art { filter: invert(1) hue-rotate(180deg); }
+
+/* ============================================================
+   HERO: a klaszter mint tárgy (canvas, saját 3D vetítés)
+   ============================================================ */
+.hero { position: relative; height: 100vh; height: 100svh; min-height: 620px; overflow: hidden; }
+.stage { position: absolute; inset: 0; }
+#cluster { width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+#cluster.grabbing { cursor: grabbing; }
+.js #cluster { opacity: 0; transition: opacity 1.4s var(--ease-out) var(--in); }
+.js #cluster.ready { opacity: 1; }
+.hero-copy { position: absolute; left: var(--pad); bottom: calc(var(--bar) + 12px); width: min(36vw, 520px); }
+.hero-copy h1 { margin-top: 14px; }
+.hero-copy .copy { margin-top: 22px; max-width: 30em; }
+.hero-act { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 16px; }
+.hero-cap { position: absolute; left: 50%; bottom: calc(var(--bar) + 12px); transform: translateX(-50%); text-align: center; white-space: nowrap; }
+.hero-note { position: absolute; right: var(--pad); bottom: calc(var(--bar) + 12px); width: 230px; text-align: right; }
+.hero-note a { justify-content: flex-end; }
+.js .hero .ln > span { animation: rise 1.1s var(--ease-out) calc(var(--in) + var(--i, 0) * 70ms) both; }
+.js .hero .fx { animation: fade-up .9s var(--ease-out) calc(var(--in) + var(--i, 0) * 70ms) both; }
+
+/* oldalsó projektlista, mint egy szűrő */
+.hero-index { position: absolute; left: 79vw; top: 50%; transform: translateY(-50%); }
+.hero-index ol { display: grid; gap: 7px; margin-top: 14px; }
+.hero-index a { position: relative; display: flex; gap: 10px; padding-left: 16px; color: var(--grey); transition: color .2s; }
+.hero-index a::before { content: ""; position: absolute; left: 0; top: 50%; width: 0; height: 0; margin-top: -3.5px; border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; border-left: 6px solid var(--fg); opacity: 0; transform: translateX(-4px); transition: opacity .2s, transform .35s var(--ease-out); }
+.hero-index a:hover, .hero-index a:focus-visible { color: var(--fg); }
+.hero-index a:hover::before, .hero-index a:focus-visible::before { opacity: 1; transform: none; }
+.hero-index a span { color: inherit; opacity: .6; font-variant-numeric: tabular-nums; }
+
+/* ============================================================
+   SZEKCIÓK
+   ============================================================ */
+.section { position: relative; padding: 168px var(--pad) 40px; }
+.grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); }
+.sec-head { align-items: start; row-gap: 28px; }
+.sec-idx { grid-column: 1 / 4; display: flex; gap: 14px; padding-top: .55em; }
+.sec-idx b { font-weight: 400; color: var(--fg); }
+.sec-title { grid-column: 4 / 11; }
+.sec-title .grey { color: var(--grey); }
+.sec-count { grid-column: 11 / 13; justify-self: end; padding-top: .55em; }
+.sec-lead { grid-column: 4 / 9; }
+.sec-lead a { color: var(--fg); background: linear-gradient(currentColor, currentColor) 0 100% / 100% 1px no-repeat; white-space: nowrap; }
+
+/* ---------- kiemelt munkák: aszimmetrikus szerkesztett sorok ---------- */
+.works { margin-top: 120px; }
+.work { align-items: start; padding: 32px 0 136px; border-top: 1px solid var(--line); }
+.w-meta { grid-column: 1 / 3; display: grid; gap: 18px; }
+.w-meta dt { font-size: var(--t-label); color: var(--grey); margin-bottom: 4px; }
+.w-main { grid-column: 3 / 7; }
+.w-main .copy { margin-top: 28px; }
+.w-main .w-links { display: flex; flex-direction: column; align-items: flex-start; margin-top: 20px; }
+.w-vis { grid-column: 8 / 13; display: grid; gap: 12px; }
+.work.flip .w-vis { grid-column: 1 / 6; grid-row: 1; }
+.work.flip .w-meta { grid-column: 7 / 9; }
+.work.flip .w-main { grid-column: 9 / 13; }
+.plate { position: relative; display: grid; place-items: center; aspect-ratio: 5 / 3.4; border-radius: 6px; background: var(--plate); overflow: hidden; }
+.plate .art { --s: min(44%, 300px); }
+.plate-n, .plate-s { position: absolute; top: 14px; }
+.plate-n { left: 16px; }
+.plate-s { right: 16px; color: var(--grey); }
+
+.term { width: 100%; overflow: hidden; border-radius: 6px; background: #0C0C0C; color: #E8E8E8; font: 400 12px/1.85 var(--mono); letter-spacing: 0; text-transform: none; }
+.term-bar { display: flex; justify-content: space-between; align-items: center; height: 36px; padding: 0 14px; border-bottom: 1px solid #1F1F1F; font-size: var(--t-label); letter-spacing: .34px; text-transform: uppercase; color: #8A8A8A; }
+.term-bar b { font-weight: 400; padding: 3px 7px; border-radius: 4px; background: #222; color: #BDBDBD; }
+.term-body { padding: 16px 16px 18px; min-height: 15em; white-space: pre-wrap; word-break: break-word; }
+.term .pr { color: var(--accent); }
+.term .cmd b { color: #FFFFFF; font-weight: 500; }
+.term .out { color: #8F8F8F; }
+.term .ok { color: var(--accent); }
+.caret { display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px; background: var(--accent); animation: blink 1.05s steps(1) infinite; }
+html.dark .term { box-shadow: inset 0 0 0 1px #1F1F1F; }
+
+.pipe { display: grid; counter-reset: step; }
+.pipe li { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); counter-increment: step; }
+.pipe li::before { content: counter(step, decimal-leading-zero); grid-row: 1 / 3; color: var(--grey); }
+.pipe li::after { content: ""; position: absolute; left: 26px; top: 16px; width: 6px; height: 6px; background: var(--line); animation: step-on 4.4s infinite; animation-delay: var(--sd); }
+.pipe b { font-weight: 400; animation: step-txt 4.4s infinite; animation-delay: var(--sd); color: var(--grey); }
+.pipe small { display: block; margin-top: 4px; font: 400 13px/1.5 var(--sans); letter-spacing: 0; text-transform: none; color: var(--grey); }
+@keyframes step-on { 0%, 34%, 100% { background-color: var(--line); } 4%, 26% { background-color: var(--accent); } }
+@keyframes step-txt { 0%, 34%, 100% { color: var(--grey); } 4%, 26% { color: var(--fg); } }
+.paused-anim .pipe li::after, .paused-anim .pipe b { animation-play-state: paused; }
+.fps { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 34px; padding: 3px; border-radius: 9px; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.seg::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 3px; width: 34px; border-radius: 6px; background: var(--bg); transform: translateX(calc(var(--at, 0) * 100%)); transition: transform .35s cubic-bezier(.2, .7, .1, 1); }
+[data-fps="4"] .seg { --at: 1; }
+[data-fps="10"] .seg { --at: 2; }
+.seg i { position: relative; display: grid; place-items: center; height: 24px; font-style: normal; color: var(--grey-ui); transition: color .3s; }
+[data-fps="2"] .seg i[data-f="2"], [data-fps="4"] .seg i[data-f="4"], [data-fps="10"] .seg i[data-f="10"] { color: var(--fg); }
+.fps output { color: var(--grey); }
+
+/* ---------- további munkák: index lista ---------- */
+.more-head { margin-top: 24px; padding-bottom: 14px; }
+.more-head > * { color: var(--grey); font-size: var(--t-label); }
+.mh-n { grid-column: 1 / 2; }
+.mh-t { grid-column: 2 / 6; }
+.mh-d { grid-column: 6 / 10; }
+.mh-k { grid-column: 10 / 12; }
+.index > li { position: relative; }
+.row { position: relative; align-items: start; padding: 22px 0 30px; border-top: 1px solid var(--line); transition: opacity .35s var(--ease-out); }
+.r-n { grid-column: 1 / 2; display: grid; gap: 10px; align-content: start; padding-top: .7em; }
+.r-n .st { font-size: var(--t-label); white-space: normal; align-items: baseline; }
+.r-n .st::before { transform: translateY(-1px); }
+.r-t { grid-column: 2 / 6; }
+.r-t .grey, .w-main .grey { color: var(--grey); }
+.r-d { grid-column: 6 / 10; padding-top: .35em; }
+.r-k { grid-column: 10 / 12; padding-top: .7em; }
+.r-v { grid-column: 12 / 13; justify-self: end; width: 100%; max-width: 120px; color: var(--fg); }
+.r-v svg { width: 100%; height: auto; overflow: visible; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.r-v svg rect { fill: var(--bg); }
+.r-v rect.hot { fill: var(--accent); }
+.r-v .fill-hot { fill: var(--accent); stroke: var(--fg) !important; stroke-width: 1.5; }
+.r-v .pin-dot { fill: var(--fg); }
+.r-v .art { --s: 100%; }
+@media (hover: hover) {
+  .index:has(.row:hover) .row:not(:hover) { opacity: .32; }
+}
+.stretch { position: absolute; inset: 0; z-index: 2; }
+.stretch-link:focus-visible { outline: none; }
+.row:has(.stretch-link:focus-visible) { outline: 1.5px solid var(--fg); outline-offset: 6px; }
+.go { display: inline-block; margin-left: .25em; font: 400 .6em/1 var(--mono); vertical-align: .55em; color: var(--grey); }
+
+/* ============================================================
+   HOMELAB
+   ============================================================ */
+.spec { margin-top: 120px; }
+.spec li { grid-column: span 3; display: grid; gap: 10px; align-content: start; padding-top: 18px; border-top: 1px solid var(--line); }
+.spec strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.lab { margin-top: 120px; align-items: start; }
+.topo-wrap { grid-column: 1 / 6; position: sticky; top: 96px; display: grid; gap: 14px; }
+.topo-box { padding: clamp(18px, 2.4vw, 36px); border-radius: 6px; background: var(--plate); }
+.topo { width: 100%; height: auto; overflow: visible; }
+.topo rect { fill: var(--bg); stroke: var(--fg); stroke-width: 1; rx: 4px; }
+.topo rect.r-cf { fill: var(--accent); stroke: var(--fg); }
+.topo .t1 { font: 500 14px var(--mono); letter-spacing: .34px; text-transform: uppercase; fill: var(--fg); text-anchor: middle; }
+.topo .r-cf + text, .topo .t-cf { fill: #000; }
+.topo .t2 { font: 400 11.5px var(--mono); letter-spacing: .34px; text-transform: uppercase; fill: var(--grey); text-anchor: middle; }
+.topo .t-cf2 { fill: #000; opacity: .6; }
+.topo .lnk { fill: none; stroke: var(--fg); stroke-width: 1.25; stroke-dasharray: 5 9; animation: dash 1.6s linear infinite; }
+.topo .ts { fill: none; stroke: var(--fg); stroke-width: 1.25; stroke-dasharray: 1 5; stroke-linecap: round; }
+.topo .lan { fill: none; stroke: var(--fg); stroke-width: 1.25; }
+.nodes { grid-column: 7 / 13; display: grid; gap: 72px; }
+.node header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 16px; padding-bottom: 16px; }
+.node header .art { --s: 64px; margin-bottom: -6px; }
+.node header span { color: var(--grey); padding-bottom: .4em; text-align: right; }
+.node li { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 11px 0; border-top: 1px solid var(--line); }
+.node li > span { font: 400 var(--t-body)/1.4 var(--sans); letter-spacing: 0; text-transform: none; }
+.node li small { font-size: var(--t-small); color: var(--grey); text-align: right; }
+
+/* ============================================================
+   STACK
+   ============================================================ */
+.stack { margin-top: 120px; }
+.srow { align-items: start; padding: 22px 0 44px; border-top: 1px solid var(--line); }
+.s-n { grid-column: 1 / 2; padding-top: .7em; color: var(--grey); }
+.s-t { grid-column: 2 / 6; }
+.s-d { grid-column: 6 / 10; padding-top: .35em; }
+.s-k { grid-column: 10 / 13; padding-top: .7em; }
+
+/* ============================================================
+   KAPCSOLAT + LÁBLÉC
+   ============================================================ */
+.contact { padding-bottom: 0; }
+.ct { margin-top: 120px; row-gap: 56px; }
+.ct-item { grid-column: span 6; display: grid; justify-items: center; gap: 12px; text-align: center; }
+.ct-item a { display: inline-block; font: 600 var(--t-big)/1.1 var(--sans); letter-spacing: -.012em; text-transform: none; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1.5px no-repeat; transition: background-size .6s var(--ease-out); }
+.ct-item a:hover, .ct-item a:focus-visible { background-size: 100% 1.5px; }
+.ct-item a .grey { color: var(--grey); }
+.wordmark { margin-top: 160px; }
+.wordmark svg { width: 100%; height: auto; overflow: visible; }
+.wordmark text { font: 700 180px var(--sans); letter-spacing: -.02em; fill: var(--fg); }
+.js .wordmark.rv svg { clip-path: inset(100% 0 0 0); transform: translateY(30%); transition: clip-path 1.2s var(--ease-out), transform 1.2s var(--ease-out); }
+.js .wordmark.rv.in svg { clip-path: inset(-10% 0 -10% 0); transform: none; }
+.footer { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--gap); row-gap: 12px; padding: 28px var(--pad) calc(var(--bar) + 32px); }
+.footer > p:first-child { grid-column: 1 / 4; }
+.footer > p:nth-child(2) { grid-column: 4 / 10; color: var(--grey); }
+.footer nav { grid-column: 10 / 13; display: flex; justify-content: flex-end; gap: 20px; }
+.footer nav a { color: var(--grey); transition: color .2s; }
+.footer nav a:hover, .footer nav a:focus-visible { color: var(--fg); }
+
+/* témaváltás: halk áttűnés, ahol a böngésző tudja */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .45s; animation-timing-function: var(--ease); }
+
+/* ============================================================
+   RESZPONZÍV
+   ============================================================ */
+@media (max-width: 1100px) {
+  .hero-index, .hero-cap { display: none; }
+  .hero-copy { width: min(60vw, 520px); }
+  .clock + .clock { display: none; }
+  .sec-idx { grid-column: 1 / -1; }
+  .sec-title { grid-column: 1 / 11; }
+  .sec-lead { grid-column: 1 / 9; }
+  .w-meta, .work.flip .w-meta { grid-column: 1 / 4; grid-row: 2; }
+  .w-main, .work.flip .w-main { grid-column: 5 / 13; grid-row: 2; }
+  .w-vis, .work.flip .w-vis { grid-column: 1 / 13; grid-row: 1; margin-bottom: 40px; }
+  .work { padding-bottom: 104px; }
+  .mh-n, .r-n { grid-column: 1 / 3; }
+  .mh-t, .r-t { grid-column: 3 / 13; }
+  .mh-d, .mh-k { display: none; }
+  .r-d { grid-column: 3 / 10; margin-top: 14px; }
+  .r-k { grid-column: 3 / 10; margin-top: 10px; padding-top: 0; }
+  .r-v { grid-column: 11 / 13; grid-row: 1 / 4; align-self: start; margin-top: 8px; }
+  .spec li { grid-column: span 6; margin-bottom: 32px; }
+  .topo-wrap { grid-column: 1 / 13; position: static; }
+  .nodes { grid-column: 1 / 13; margin-top: 72px; }
+  .s-n { grid-column: 1 / 3; }
+  .s-t { grid-column: 3 / 13; }
+  .s-d { grid-column: 3 / 13; margin-top: 14px; }
+  .s-k { grid-column: 3 / 13; margin-top: 10px; padding-top: 0; }
+  .footer > p:first-child { grid-column: 1 / 7; }
+  .footer > p:nth-child(2) { grid-column: 1 / 13; grid-row: 2; }
+  .footer nav { grid-column: 7 / 13; }
+}
+@media (max-width: 860px) {
+  .links, .clocks { display: none; }
+  .menu-btn { display: block; }
+  .menu { display: flex; }
+  .section { padding-top: 128px; }
+  .works, .spec, .lab, .stack, .ct { margin-top: 72px; }
+  .hint { display: none; }
+  .foot { grid-template-columns: 1fr auto; }
+}
+@media (max-width: 640px) {
+  :root { --pad: 16px; --gap: 12px; --t-body: 15px; --bar: 56px; }
+  .hero { height: auto; min-height: 100svh; display: flex; flex-direction: column; }
+  .stage { position: relative; inset: auto; height: 58svh; min-height: 340px; margin-top: 40px; }
+  .hero-copy { position: relative; left: auto; bottom: auto; width: auto; padding: 0 var(--pad) calc(var(--bar) + 56px); margin-top: auto; }
+  .hero-note { display: none; }
+  .sec-title, .sec-lead { grid-column: 1 / -1; }
+  .sec-count { display: none; }
+  .w-meta, .work.flip .w-meta { grid-column: 1 / 13; grid-row: 3; grid-template-columns: 1fr 1fr; margin-top: 36px; }
+  .w-main, .work.flip .w-main { grid-column: 1 / 13; }
+  .w-meta > div:last-child { grid-column: 1 / -1; }
+  .plate { aspect-ratio: 5 / 4; }
+  .more-head { display: none; }
+  .r-n { grid-column: 1 / 13; grid-auto-flow: column; justify-content: start; gap: 16px; padding-top: 0; margin-bottom: 10px; }
+  .r-t { grid-column: 1 / 10; }
+  .r-d, .r-k { grid-column: 1 / 13; }
+  .r-v { grid-column: 10 / 13; grid-row: 2 / 3; max-width: 84px; margin-top: 0; }
+  .spec li { grid-column: span 12; }
+  .node header .art { --s: 48px; }
+  .s-n { grid-column: 1 / 13; padding-top: 0; margin-bottom: 8px; }
+  .s-t, .s-d, .s-k { grid-column: 1 / 13; }
+  .ct-item { grid-column: span 12; }
+  .wordmark { margin-top: 96px; }
+  .footer nav { grid-column: 1 / 13; grid-row: 3; justify-content: flex-start; }
+  .footer > p:first-child { grid-column: 1 / 13; }
+  .backup .grey { display: none; }
+}
+
+/* ---------- csökkentett mozgás ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+  .js .loader { display: none !important; }
+  .js .rv .ln > span, .js .rv .fx, .js .rv.fx { transform: none; }
+  .topo .lnk, .pipe li::after, .pipe b, .caret { animation: none !important; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Ugrás a tartalomra</a>
+
+<!-- belépő: az útvonal, amin ez az oldal idáig jött -->
+<div class="loader" aria-hidden="true">
+  <span class="logo">xdrandom<span>.me</span></span>
+  <p class="loader-route big"><span style="--i:0">Proxmox VE</span> <span style="--i:1"><i>→</i> Debian LXC</span> <span style="--i:2"><i>→</i> nginx</span> <span style="--i:3"><i>→</i> Cloudflare Tunnel</span> <span style="--i:4"><i>→</i> itt vagy.</span></p>
+</div>
+
+<header class="nav">
+  <div class="nav-left blend">
+    <a class="logo" href="#top" aria-label="xdrandom, vissza az oldal tetejére" data-cursor="Fel">xdrandom<span>.me</span></a>
+    <div class="clocks" aria-label="Helyi idő">
+      <p class="clock"><span class="grey">Budapest (HU)</span><time data-tz="Europe/Budapest">--:--</time></p>
+      <p class="clock"><span class="grey">UTC</span><time data-tz="UTC">--:--</time></p>
+    </div>
+  </div>
+  <nav class="links" id="links" aria-label="Fő navigáció">
+    <span class="links-mark" aria-hidden="true"></span>
+    <a href="#munkak">Munkák<small>09</small></a>
+    <a href="#homelab">Homelab</a>
+    <a href="#stack">Stack<small>06</small></a>
+    <a href="#kapcsolat">Kapcsolat</a>
+  </nav>
+  <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menü megnyitása">Menü</button>
+</header>
+
+<nav class="menu" id="menu" aria-label="Mobil navigáció">
+  <ul class="menu-links big">
+    <li><a href="#munkak"><small>01</small><span class="ln"><span style="--i:0">Munkák</span></span></a></li>
+    <li><a href="#homelab"><small>02</small><span class="ln"><span style="--i:1">Homelab</span></span></a></li>
+    <li><a href="#stack"><small>03</small><span class="ln"><span style="--i:2">Stack</span></span></a></li>
+    <li><a href="#kapcsolat"><small>04</small><span class="ln"><span style="--i:3">Kapcsolat</span></span></a></li>
+  </ul>
+  <div class="menu-foot">
+    <a href="https://github.com/xdrandomcool1" target="_blank" rel="noopener">GitHub ↗</a>
+    <a href="https://status.xdrandom.me" target="_blank" rel="noopener">Élő státusz ↗</a>
+  </div>
+</nav>
+
+<main id="main" tabindex="-1">
+
+  <!-- HERO -->
+  <section class="hero" id="top" aria-labelledby="hero-title">
+    <div class="stage" aria-hidden="true">
+      <canvas id="cluster" data-cursor="Húzd a forgatáshoz"></canvas>
+    </div>
+
+    <div class="hero-copy">
+      <p class="label fx" style="--i:0">Fejlesztő · hálózat · homelab, Budapest</p>
+      <h1 class="big" id="hero-title">
+        <span class="sr">xdrandom: Kód. Hálózat. Homelab.</span>
+        <span aria-hidden="true">
+          <span class="ln"><span style="--i:1">Kód. Hálózat.</span></span>
+          <span class="ln"><span style="--i:2">Homelab.</span></span>
+          <span class="ln grey"><span style="--i:3">Ami itt szerepel,</span></span>
+          <span class="ln grey"><span style="--i:4">az ténylegesen fut.</span></span>
+        </span>
+      </h1>
+      <p class="copy fx" style="--i:5">Webes eszközöket és self-hosted AI&#8209;t fejlesztek, hálózatot építek, és mindezt egy saját Proxmox klaszteren üzemeltetem.</p>
+      <div class="hero-act fx" style="--i:6">
+        <a class="out-link" href="#munkak">Munkák ↓</a>
+        <a class="out-link" href="https://safeframe.csg.technology" target="_blank" rel="noopener" aria-label="Kiemelt projekt: SafeFrame, v2.10" data-cursor="Megnyitás ↗ safeframe.csg.technology"><span class="grey">Kiemelt projekt</span> SafeFrame v2.10 ↗</a>
+      </div>
+    </div>
+
+    <p class="hero-cap label fx" style="--i:7" aria-hidden="true">A klaszter · 4 gép · 0 nyitott port</p>
+
+    <div class="hero-note fx" style="--i:8">
+      <a class="out-link" href="https://status.xdrandom.me" target="_blank" rel="noopener"><span class="st">Ez az oldal is a homelabról fut ↗</span></a>
+    </div>
+
+    <nav class="hero-index fx" style="--i:6" aria-label="Munkák listája">
+      <p class="label">Munkák [09]</p>
+      <ol>
+        <li><a href="#w-l0"><span>01</span>l0calh0st</a></li>
+        <li><a href="#sf"><span>02</span>SafeFrame</a></li>
+        <li><a href="#w-xd"><span>03</span>xdrop</a></li>
+        <li><a href="#r-hl"><span>04</span>Liquid Glass</a></li>
+        <li><a href="#r-ios"><span>05</span>Homelab iOS</a></li>
+        <li><a href="#r-cc"><span>06</span>Cluster Control</a></li>
+        <li><a href="#r-cam"><span>07</span>Kamerák</a></li>
+        <li><a href="#r-geo"><span>08</span>GeoLens</a></li>
+        <li><a href="#r-dia"><span>09</span>Diagram</a></li>
+      </ol>
+    </nav>
+  </section>
+
+  <!-- MUNKÁK -->
+  <section class="section" id="munkak" aria-labelledby="munkak-title">
+    <header class="grid sec-head rv">
+      <p class="sec-idx fx"><b>01</b><span class="grey">Munkák</span></p>
+      <h2 class="sec-title big" id="munkak-title">
+        <span class="ln"><span style="--i:0">Válogatott munkák.</span></span>
+        <span class="ln grey"><span style="--i:1">A kódtól az élesítésig.</span></span>
+      </h2>
+      <p class="sec-count label fx">09 projekt</p>
+    </header>
+
+    <div class="works">
+      <article class="work grid rv" id="w-l0" aria-labelledby="p-l0">
+        <dl class="w-meta fx">
+          <div><dt>Állapot</dt><dd><span class="st">Élesben</span></dd></div>
+          <div><dt>Terület</dt><dd>Web · AI</dd></div>
+          <div><dt>Stack</dt><dd><ul class="stk" aria-label="Technológiák"><li>FastAPI</li><li>WebAuthn</li><li>Supabase</li><li>RAG</li><li>LXC</li></ul></dd></div>
+        </dl>
+        <div class="w-main">
+          <h3 class="big" id="p-l0"><span class="ln"><span>l0calh0st</span></span><span class="ln grey"><span style="--i:1">AI Bridge</span></span></h3>
+          <p class="copy fx" style="--i:2">Saját webes AI terminál és gép-híd. Passkey (WebAuthn) belépés, Supabase OAuth, több-ágenses Agent Swarm kód- és biztonsági átvizsgáláshoz, SSRF-védett URL-olvasó és lokális RAG kereső.</p>
+          <div class="w-links fx" style="--i:3">
+            <a class="out-link" href="https://l0calh0st.xdrandom.me" target="_blank" rel="noopener">l0calh0st.xdrandom.me ↗</a>
+          </div>
+        </div>
+        <div class="w-vis fx" style="--i:1">
+          <figure class="plate" aria-hidden="true">
+            <span class="plate-n">01</span><span class="plate-s">Web · AI</span>
+            <canvas class="art" data-icon="neural-network" data-enter="0"></canvas>
+          </figure>
+          <div class="term" id="term" role="img" aria-label="Szemléltető terminál-animáció a l0calh0st parancsairól (demó)">
+            <div class="term-bar" aria-hidden="true"><span>l0calh0st</span><b>demó</b></div>
+            <div class="term-body" id="termOut" aria-hidden="true"></div>
+          </div>
+        </div>
+      </article>
+
+      <article class="work flip grid rv" id="sf" data-fps="2" data-anim aria-labelledby="p-sf">
+        <div class="w-vis fx">
+          <figure class="plate" aria-hidden="true">
+            <span class="plate-n">02</span><span class="plate-s">Android · on-device AI</span>
+            <canvas class="art" data-icon="shield-protect" data-enter="0"></canvas>
+          </figure>
+          <div>
+            <ol class="pipe" aria-label="Feldolgozási lánc">
+              <li style="--sd:0s"><b>ChangeDetector</b><small>&lt; 0,1 ms. Ha nem mozdul semmi, a modell el sem indul.</small></li>
+              <li style="--sd:1.5s"><b>NudeNet YOLOv8</b><small>ONNX Runtime, 320×320, fixen 2 szálon.</small></li>
+              <li style="--sd:2.9s"><b>MaskPlateView</b><small>Kitakarás az érintések megakasztása nélkül.</small></li>
+            </ol>
+            <div class="fps" aria-hidden="true"><span class="grey">Adaptív FPS</span>
+              <span class="seg"><i data-f="2">2</i><i data-f="4">4</i><i data-f="10">10</i></span>
+              <output id="fpsLabel">olvasás</output>
+            </div>
+          </div>
+        </div>
+        <dl class="w-meta fx">
+          <div><dt>Állapot</dt><dd><span class="st">Élesben · v2.10</span></dd></div>
+          <div><dt>Terület</dt><dd>Android · on-device AI</dd></div>
+          <div><dt>Stack</dt><dd><ul class="stk" aria-label="Technológiák"><li>Kotlin</li><li>Jetpack Compose</li><li>ONNX Runtime</li><li>X25519</li><li>ChaCha20-Poly1305</li></ul></dd></div>
+        </dl>
+        <div class="w-main">
+          <h3 class="big" id="p-sf"><span class="ln"><span>SafeFrame</span></span></h3>
+          <p class="copy fx" style="--i:2">Szülői felügyelet Androidra, ami nem kémkedik. A képernyőt a gyerek telefonján, offline elemzi egy YOLOv8 modell, és kitakarja a nem gyerekeknek való tartalmat. A kép soha nem hagyja el a telefont. A szülői párosítás végponttól végpontig titkosított, az app aláírt frissítéseket kap a saját reléről, és éles detekciós adatokon hangolt küszöbökkel dolgozik.</p>
+          <div class="w-links fx" style="--i:3">
+            <a class="out-link" href="https://safeframe.csg.technology" target="_blank" rel="noopener">safeframe.csg.technology ↗</a>
+          </div>
+        </div>
+      </article>
+
+      <article class="work grid rv" id="w-xd" aria-labelledby="p-xd">
+        <dl class="w-meta fx">
+          <div><dt>Állapot</dt><dd><span class="st">Élesben · nyílt forrás</span></dd></div>
+          <div><dt>Terület</dt><dd>Web · self-hosted</dd></div>
+          <div><dt>Stack</dt><dd><ul class="stk" aria-label="Technológiák"><li>FastAPI</li><li>SQLite</li><li>nginx</li><li>Vanilla JS</li><li>Docker</li></ul></dd></div>
+        </dl>
+        <div class="w-main">
+          <h3 class="big" id="p-xd"><span class="ln"><span>xdrop</span></span></h3>
+          <p class="copy fx" style="--i:2">Drag &amp; drop fájlmegosztó méretkorlát nélkül. Darabolt, megszakítás után folytatható feltöltés, lejárati idős és jelszavas linkek, feltöltési link barátoknak, előnézet, zip letöltés és teljes fájlkezelő mappákkal. A fájlok a homelab HDD-jén vannak, a forráskód MIT licenccel GitHubon.</p>
+          <div class="w-links fx" style="--i:3">
+            <a class="out-link" href="https://drop.xdrandom.me" target="_blank" rel="noopener">drop.xdrandom.me ↗</a>
+            <a class="out-link" href="https://github.com/xdrandomcool1/xdrop" target="_blank" rel="noopener">github.com/xdrandomcool1/xdrop ↗</a>
+          </div>
+        </div>
+        <div class="w-vis fx" style="--i:1">
+          <figure class="plate" aria-hidden="true">
+            <span class="plate-n">03</span><span class="plate-s">Web · self-hosted</span>
+            <canvas class="art" data-icon="cloud-upload" data-enter="0"></canvas>
+          </figure>
+          <ol class="pipe" aria-label="Egy feltöltés útja" data-anim>
+            <li style="--sd:0s"><b>Adaptív chunk</b><small>4–64 MB darabok, a Cloudflare 100 MB-os kéréslimitje alatt.</small></li>
+            <li style="--sd:1.5s"><b>Folytatható feltöltés</b><small>Megszakadt kapcsolat után onnan megy tovább, ahol abbamaradt.</small></li>
+            <li style="--sd:2.9s"><b>X-Accel-Redirect</b><small>A letöltést az nginx szolgálja ki, Range támogatással.</small></li>
+          </ol>
+        </div>
+      </article>
+
+      <div class="grid more-head" aria-hidden="true">
+        <span class="mh-n">Nº</span><span class="mh-t">További munkák</span><span class="mh-d">Leírás</span><span class="mh-k">Stack</span>
+      </div>
+      <ol class="index">
+        <li id="r-hl">
+          <article class="row grid rv" aria-labelledby="p-hl">
+            <div class="r-n fx"><span>04</span><span class="st">Élesben</span></div>
+            <h3 class="r-t big" id="p-hl"><span class="ln"><span>Liquid Glass</span></span><span class="ln grey"><span style="--i:1">dashboard</span></span></h3>
+            <p class="r-d copy fx" style="--i:1">Glance-stílusú homelab kezdőlap Apple Liquid Glass optikával. A fénytörést egy saját WebGL shader számolja minden üveg elemre, Safarin is. Proxmox, Uptime Kuma és speedtest adatok, ntfy push riasztás leállásnál.</p>
+            <ul class="r-k stk fx" style="--i:2" aria-label="Technológiák"><li>WebGL</li><li>Python</li><li>Docker</li><li>ntfy</li></ul>
+            <div class="r-v fx" style="--i:2" aria-hidden="true"><svg viewBox="0 0 300 120" fill="none" stroke="currentColor"><rect x="20.5" y="14.5" width="160" height="92" rx="16"/><rect class="hot" x="120.5" y="34.5" width="160" height="72" rx="16"/><path d="M136 50c10-8 26-10 40-8"/></svg></div>
+          </article>
+        </li>
+        <li id="r-ios">
+          <article class="row grid rv" aria-labelledby="p-ios">
+            <div class="r-n fx"><span>05</span><span class="st off">Saját telefonon</span></div>
+            <h3 class="r-t big" id="p-ios"><span class="ln"><span>Homelab</span></span><span class="ln grey"><span style="--i:1">iOS app</span></span></h3>
+            <p class="r-d copy fx" style="--i:1">Natív SwiftUI app és widgetek ugyanabból az API-ból: Proxmox node-ok grafikonnal, vendéglista, monitorok, commitok és CI. Leállás- és helyreállás-értesítés. Mac nélkül épül, xtool-lal WSL-ben.</p>
+            <ul class="r-k stk fx" style="--i:2" aria-label="Technológiák"><li>SwiftUI</li><li>WidgetKit</li><li>Swift Charts</li></ul>
+            <div class="r-v fx" style="--i:2" aria-hidden="true"><svg viewBox="0 0 300 120" fill="none" stroke="currentColor"><rect x="110.5" y="2.5" width="80" height="116" rx="14"/><rect class="hot" x="122.5" y="18.5" width="26" height="26" rx="6"/><rect x="152.5" y="18.5" width="26" height="26" rx="6"/><rect x="122.5" y="50.5" width="56" height="26" rx="6"/><path d="M138 108h24"/></svg></div>
+          </article>
+        </li>
+        <li id="r-cc">
+          <article class="row grid rv" aria-labelledby="p-cc">
+            <div class="r-n fx"><span>06</span><span class="st">Élesben</span></div>
+            <h3 class="r-t big" id="p-cc"><span class="ln"><span>OTTHON</span></span><span class="ln grey"><span style="--i:1">Cluster Control</span></span></h3>
+            <p class="r-d copy fx" style="--i:1">Valós idejű Proxmox VE dashboard, minden adat közvetlenül a Proxmox API-ról: node-ok, VM-ek és LXC-k, RRD trendek, indítás és leállítás, feladatnapló. HMAC-aláírt session, rate-limitelt belépés.</p>
+            <ul class="r-k stk fx" style="--i:2" aria-label="Technológiák"><li>FastAPI</li><li>Proxmox API</li><li>Python</li></ul>
+            <div class="r-v fx" style="--i:2" aria-hidden="true"><svg viewBox="0 0 300 120" fill="none" stroke="currentColor"><path d="M0 30h300M0 60h300M0 90h300M0 119.5h300" stroke-opacity=".25"/><path d="M0 92l30-10 30 6 30-34 30 12 30-30 30 22 30-14 30 20 30-30 30 8"/><circle cx="210" cy="44" r="7" fill="var(--accent)" stroke="currentColor"/></svg></div>
+          </article>
+        </li>
+        <li id="r-cam">
+          <article class="row grid rv" aria-labelledby="p-cam">
+            <div class="r-n fx"><span>07</span><span class="st">Élesben</span></div>
+            <h3 class="r-t big" id="p-cam"><span class="ln"><span>Smart Home</span></span><span class="ln grey"><span style="--i:1">kamerák</span></span></h3>
+            <p class="r-d copy fx" style="--i:1">IP kamerák RTSP-n át Home Assistantba és Apple Home-ba. A fő streamek go2rtc-n és WebRTC-n keresztül érkeznek, Scrypted híddal.</p>
+            <ul class="r-k stk fx" style="--i:2" aria-label="Technológiák"><li>RTSP</li><li>go2rtc</li><li>WebRTC</li><li>Home Assistant</li></ul>
+            <div class="r-v fx" style="--i:2" aria-hidden="true"><canvas class="art" data-icon="security-camera" data-enter="0"></canvas></div>
+          </article>
+        </li>
+        <li id="r-geo">
+          <article class="row grid rv" aria-labelledby="p-geo">
+            <div class="r-n fx"><span>08</span><span class="st off">Publikus repó</span></div>
+            <h3 class="r-t big" id="p-geo"><span class="ln"><span><a class="stretch-link" href="https://github.com/xdrandomcool1/GeoLens" target="_blank" rel="noopener" data-cursor="Megnyitás ↗ GitHub">GeoLens<span class="go" aria-hidden="true">↗</span><span class="stretch" aria-hidden="true"></span></a></span></span></h3>
+            <p class="r-d copy fx" style="--i:1">Asztali alkalmazás, ami a fotók EXIF GPS-adataiból interaktív térképre rakja a képeket. Hőtérképet rajzol a fotózási helyekről, és PDF úti naplót exportál.</p>
+            <ul class="r-k stk fx" style="--i:2" aria-label="Technológiák"><li>MapLibre</li><li>EXIF</li><li>JavaScript</li></ul>
+            <div class="r-v fx" style="--i:2" aria-hidden="true"><svg viewBox="0 0 300 120" fill="none" stroke="currentColor"><path d="M0 96c40-34 76-8 118-26s62-52 182-40M0 72c34-26 62-10 98-24s52-40 112-40M0 118c52-30 94-6 142-22s70-42 158-40" stroke-opacity=".35"/><path d="M60 120c30-14 60-6 92-16s60-24 148-20" stroke-opacity=".35"/><path class="fill-hot" d="M150 16a19 19 0 0 0-19 19c0 14 19 35 19 35s19-21 19-35a19 19 0 0 0-19-19z"/><circle class="pin-dot" cx="150" cy="35" r="5" stroke="none"/></svg></div>
+          </article>
+        </li>
+        <li id="r-dia">
+          <article class="row grid rv" aria-labelledby="p-dia">
+            <div class="r-n fx"><span>09</span><span class="st off">Kész</span></div>
+            <h3 class="r-t big" id="p-dia"><span class="ln"><span>Homelab</span></span><span class="ln grey"><span style="--i:1">diagram</span></span></h3>
+            <p class="r-d copy fx" style="--i:1">r/homelab-stílusú klaszter ábra YAML leltárból. Minden kábel, node, konténer és publikus hostnév egy helyen, a vonalvastagság a linksebesség. Posztolható, kitakart változat egy kapcsolóval.</p>
+            <ul class="r-k stk fx" style="--i:2" aria-label="Technológiák"><li>Python</li><li>YAML</li><li>SVG</li></ul>
+            <div class="r-v fx" style="--i:2" aria-hidden="true"><svg viewBox="0 0 300 120" fill="none" stroke="currentColor"><rect class="hot" x="110.5" y="4.5" width="80" height="26" rx="6"/><rect x="20.5" y="80.5" width="80" height="26" rx="6"/><rect x="200.5" y="80.5" width="80" height="26" rx="6"/><path d="M150 31v24H60v25M150 55h90v25"/><path stroke-dasharray="2 5" d="M101 93h99"/></svg></div>
+          </article>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- HOMELAB -->
+  <section class="section" id="homelab" aria-labelledby="homelab-title">
+    <header class="grid sec-head rv">
+      <p class="sec-idx fx"><b>02</b><span class="grey">Homelab</span></p>
+      <h2 class="sec-title big" id="homelab-title">
+        <span class="ln"><span style="--i:0">Saját felhő,</span></span>
+        <span class="ln grey"><span style="--i:1">a szoba sarkában.</span></span>
+      </h2>
+      <p class="sec-count label fx">4 gép · 2 kontinens</p>
+      <p class="sec-lead copy grey fx" style="--i:2">Két Proxmox VE node otthon, két Google Cloud gép Frankfurtban és Iowában, a quorumot egy QNet szavazó tartja. Minden publikus szolgáltatás Cloudflare Tunnelen jön be, nyitott port nélkül. <a href="https://status.xdrandom.me" target="_blank" rel="noopener">Élő státusz&nbsp;↗</a></p>
+    </header>
+
+    <ul class="spec grid rv" aria-label="A homelab számokban">
+      <li class="fx" style="--i:0"><strong class="big">2</strong><span>Proxmox VE node otthon</span></li>
+      <li class="fx" style="--i:1"><strong class="big">2</strong><span>Google Cloud gép, Frankfurt és Iowa</span></li>
+      <li class="fx" style="--i:2"><strong class="big">0</strong><span>nyitott port, minden a Tunnelen át</span></li>
+      <li class="fx" style="--i:3"><strong class="big">7/4/1</strong><span>napi, heti és havi mentés, esténként 21:00-kor</span></li>
+    </ul>
+
+    <div class="lab grid">
+      <div class="topo-wrap rv fx" data-anim aria-hidden="true">
+        <div class="topo-box">
+          <svg class="topo" viewBox="0 0 520 470">
+            <path class="lnk" d="M260 70V120H115V176"/><path class="lnk" d="M260 120H405V176"/>
+            <path class="lan" d="M220 212H300"/>
+            <path class="ts" d="M115 248V368"/><path class="ts" d="M405 248V368"/>
+            <rect x=".5" y="176.5" width="219" height="72"/><rect x="300.5" y="176.5" width="209" height="72"/>
+            <rect class="r-cf" x="150.5" y="8.5" width="219" height="62"/>
+            <rect x=".5" y="368.5" width="219" height="72"/><rect x="300.5" y="368.5" width="209" height="72"/>
+            <text class="t1 t-cf" x="260" y="37">Cloudflare Tunnel</text><text class="t2 t-cf2" x="260" y="57">0 nyitott port</text>
+            <text class="t1" x="110" y="209">prxmox</text><text class="t2" x="110" y="230">PVE 9 · LXC</text>
+            <text class="t1" x="405" y="209">pve-laptop</text><text class="t2" x="405" y="230">umbrelOS VM</text>
+            <text class="t1" x="110" y="401">gcp</text><text class="t2" x="110" y="422">Frankfurt</text>
+            <text class="t1" x="405" y="401">gcp</text><text class="t2" x="405" y="422">Iowa</text>
+            <text class="t2" x="260" y="313">Tailscale</text>
+            <text class="t2" x="260" y="464">QNet quorum · külső státusz · backup</text>
+          </svg>
+        </div>
+        <p class="label">Topológia · szaggatott: tunnel · pontozott: Tailscale · folytonos: LAN</p>
+      </div>
+
+      <div class="nodes">
+        <section class="node rv" aria-labelledby="n-1">
+          <header class="fx"><canvas class="art" data-icon="server-status" data-enter="0" aria-hidden="true"></canvas><h3 class="big" id="n-1">prxmox</h3><span>PVE 9 · LXC</span></header>
+          <ul class="fx" style="--i:1">
+            <li><span>xdrandom.me</span><small>web</small></li>
+            <li><span>gateway</span><small>tunnel · NPM</small></li>
+            <li><span>Grafana + InfluxDB</span><small>metrikák</small></li>
+            <li><span>Uptime Kuma</span><small>monitor</small></li>
+            <li><span>Speedtest Tracker</span><small>sávszél</small></li>
+            <li><span>Liquid Glass dashboard</span><small>kezdőlap</small></li>
+            <li><span>SafeFrame relé</span><small>párosítás · frissítés</small></li>
+            <li><span>Wake-on-LAN Hub</span><small>API</small></li>
+          </ul>
+        </section>
+        <section class="node rv" aria-labelledby="n-2">
+          <header class="fx"><canvas class="art" data-icon="container-stack" data-enter="0" aria-hidden="true"></canvas><h3 class="big" id="n-2">pve-laptop</h3><span>PVE 9 · umbrelOS VM</span></header>
+          <ul class="fx" style="--i:1">
+            <li><span>Home Assistant</span><small>smart home</small></li>
+            <li><span>Immich</span><small>fotók</small></li>
+            <li><span>OpenClaw</span><small>asszisztens</small></li>
+            <li><span>l0calh0st</span><small>AI bridge</small></li>
+            <li><span>xdrop</span><small>fájlmegosztás</small></li>
+            <li><span>Tailscale</span><small>exit node</small></li>
+          </ul>
+        </section>
+        <section class="node rv" aria-labelledby="n-3">
+          <header class="fx"><canvas class="art" data-icon="backup-restore" data-enter="0" aria-hidden="true"></canvas><h3 class="big" id="n-3">gcp</h3><span>Frankfurt · Iowa</span></header>
+          <ul class="fx" style="--i:1">
+            <li><span>QNet</span><small>quorum</small></li>
+            <li><span>Uptime Kuma</span><small>külső státusz</small></li>
+            <li><span>Tailscale</span><small>subnet router</small></li>
+            <li><span>vzdump → felhő</span><small>backup</small></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- FÓKUSZ & STACK -->
+  <section class="section" id="stack" aria-labelledby="stack-title">
+    <header class="grid sec-head rv">
+      <p class="sec-idx fx"><b>03</b><span class="grey">Fókusz &amp; stack</span></p>
+      <h2 class="sec-title big" id="stack-title">
+        <span class="ln"><span style="--i:0">Amivel építek.</span></span>
+        <span class="ln grey"><span style="--i:1">A hálózattól a modellekig.</span></span>
+      </h2>
+      <p class="sec-count label fx">06 terület</p>
+    </header>
+    <ol class="stack">
+      <li class="srow grid rv">
+        <span class="s-n fx">01</span>
+        <h3 class="s-t big"><span class="ln"><span>Hálózat</span></span></h3>
+        <p class="s-d copy fx" style="--i:1">VLAN-ok, MikroTik, AiMesh, 60 GHz-es wireless bridge, és egy saját kezűleg lefektetett 100 méteres single-mode optika. A következő lépés a 2.5 GbE gerinc.</p>
+        <ul class="s-k stk fx" style="--i:2" aria-label="Technológiák"><li>802.1Q VLAN</li><li>MikroTik RouterOS</li><li>SC/APC fiber</li><li>Tailscale</li><li>Cloudflare Zero Trust</li></ul>
+      </li>
+      <li class="srow grid rv">
+        <span class="s-n fx">02</span>
+        <h3 class="s-t big"><span class="ln"><span>Infrastruktúra</span></span><span class="ln grey"><span style="--i:1">&amp; DevOps</span></span></h3>
+        <p class="s-d copy fx" style="--i:1">Proxmox klaszter, Debian LXC-k, Docker Compose, systemd és kulcsalapú SSH mindenhova. Esti snapshot mentés zstd-vel a felhőbe.</p>
+        <ul class="s-k stk fx" style="--i:2" aria-label="Technológiák"><li>Proxmox VE</li><li>Debian</li><li>Docker</li><li>nginx</li><li>Grafana</li><li>PowerShell</li></ul>
+      </li>
+      <li class="srow grid rv">
+        <span class="s-n fx">03</span>
+        <h3 class="s-t big"><span class="ln"><span>Full-stack</span></span><span class="ln grey"><span style="--i:1">fejlesztés</span></span></h3>
+        <p class="s-d copy fx" style="--i:1">Webes eszközök és API-k a saját infrastruktúrára: hitelesítés, valós idejű dashboardok, PWA-k.</p>
+        <ul class="s-k stk fx" style="--i:2" aria-label="Technológiák"><li>Python</li><li>FastAPI</li><li>TypeScript</li><li>JavaScript</li><li>Tailwind</li><li>Supabase</li><li>PostgreSQL</li></ul>
+      </li>
+      <li class="srow grid rv">
+        <span class="s-n fx">04</span>
+        <h3 class="s-t big"><span class="ln"><span>Mobil</span></span></h3>
+        <p class="s-d copy fx" style="--i:1">Natív Android fejlesztés on-device gépi tanulással, végponttól végpontig titkosított párosítással. iOS-en SwiftUI app és widgetek Liquid Glass-szal, Mac nélkül buildelve.</p>
+        <ul class="s-k stk fx" style="--i:2" aria-label="Technológiák"><li>Kotlin</li><li>Jetpack Compose</li><li>ONNX Runtime</li><li>Swift</li><li>SwiftUI</li><li>WidgetKit</li></ul>
+      </li>
+      <li class="srow grid rv">
+        <span class="s-n fx">05</span>
+        <h3 class="s-t big"><span class="ln"><span>Self-hosted AI</span></span></h3>
+        <p class="s-d copy fx" style="--i:1">Lokális és felhős modellek, proxyk és több-ágenses rendszerek, a saját gépeken és a felhőben.</p>
+        <ul class="s-k stk fx" style="--i:2" aria-label="Technológiák"><li>Ollama</li><li>LiteLLM</li><li>OpenClaw</li><li>OpenRouter</li><li>Gemini</li></ul>
+      </li>
+      <li class="srow grid rv">
+        <span class="s-n fx">06</span>
+        <h3 class="s-t big"><span class="ln"><span>Hardver</span></span></h3>
+        <p class="s-d copy fx" style="--i:1">PCB tervezés KiCadben, M5Stack és LilyGO modulok, CC1101 RF és egy saját időjárásállomás.</p>
+        <ul class="s-k stk fx" style="--i:2" aria-label="Technológiák"><li>KiCad</li><li>M5Stack</li><li>LilyGO</li><li>CC1101</li></ul>
+      </li>
+    </ol>
+  </section>
+
+  <!-- KAPCSOLAT -->
+  <section class="section contact" id="kapcsolat" aria-labelledby="kapcsolat-title">
+    <header class="grid sec-head rv">
+      <p class="sec-idx fx"><b>04</b><span class="grey">Kapcsolat</span></p>
+      <h2 class="sec-title big" id="kapcsolat-title">
+        <span class="ln"><span style="--i:0">Kíváncsi vagy</span></span>
+        <span class="ln grey"><span style="--i:1">a kódra?</span></span>
+      </h2>
+      <p class="sec-lead copy grey fx" style="--i:2">A nyilvános projektjeim GitHubon vannak. Kérdéssel, ötlettel vagy hibajelentéssel ott megtalálsz.</p>
+    </header>
+    <div class="ct grid rv">
+      <div class="ct-item fx">
+        <p class="label">GitHub</p>
+        <a href="https://github.com/xdrandomcool1" target="_blank" rel="noopener" aria-label="GitHub: github.com/xdrandomcool1"><span class="grey">github.com/</span>xdrandomcool1</a>
+      </div>
+      <div class="ct-item fx" style="--i:1">
+        <p class="label">Élő státusz</p>
+        <a href="https://status.xdrandom.me" target="_blank" rel="noopener">status.xdrandom<span class="grey">.me</span></a>
+      </div>
+    </div>
+    <div class="wordmark rv" aria-hidden="true">
+      <svg viewBox="0 0 1000 142"><text x="0" y="132" textLength="1000" lengthAdjust="spacingAndGlyphs">XDRANDOM</text></svg>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p>© <span id="yr">2026</span> xdrandom.me</p>
+  <p>Self-hosted: Cloudflare Tunnel → nginx, Debian LXC, Proxmox VE.</p>
+  <nav aria-label="Lábléc">
+    <a href="https://github.com/xdrandomcool1" target="_blank" rel="noopener">GitHub</a>
+    <a href="https://status.xdrandom.me" target="_blank" rel="noopener">Státusz</a>
+    <a href="#top">Fel ↑</a>
+  </nav>
+</footer>
+
+<!-- rögzített alsó sáv: mentési visszaszámláló, görgetés jelzés, témaváltó -->
+<div class="foot">
+  <p class="backup blend" aria-label="Következő esti mentés"><span class="grey">Következő mentés</span><time id="backup">--:--:--</time></p>
+  <p class="hint" id="hint" aria-hidden="true">Görgess lefelé</p>
+  <button class="theme" id="theme" type="button" role="switch" aria-checked="false" data-cursor="Váltás"><span>Sötét mód</span><span class="switch" aria-hidden="true"><i></i></span></button>
+</div>
+
+<div class="edge edge-t" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<div class="edge edge-b" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<div class="cur-dot" aria-hidden="true"></div>
+<div class="cur-tag" aria-hidden="true"><b></b></div>
+
+<script>
+(() => {
+  const d = document, root = d.documentElement;
+  const $ = (s, c = d) => c.querySelector(s), $$ = (s, c = d) => [...c.querySelectorAll(s)];
+  const mqReduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let reduce = mqReduce.matches;
+  const io = (cb, opts) => new IntersectionObserver(cb, opts);
+  const themeMeta = $('meta[name="theme-color"]');
+
+  $('#yr').textContent = new Date().getFullYear();
+  try { sessionStorage.setItem('xd-intro', '1'); } catch (e) {}
+
+  // ---------- órák és a következő esti mentés (21:00, Budapest) ----------
+  const fmt = tz => new Intl.DateTimeFormat('hu-HU', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const clocks = $$('time[data-tz]').map(el => ({ el, f: fmt(el.dataset.tz) }));
+  const bud = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Budapest', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' });
+  const backupEl = $('#backup');
+  const pad = n => String(n).padStart(2, '0');
+  const tick = () => {
+    const now = new Date();
+    clocks.forEach(c => { c.el.textContent = c.f.format(now); });
+    const p = Object.fromEntries(bud.formatToParts(now).map(x => [x.type, x.value]));
+    const s = (+p.hour) * 3600 + (+p.minute) * 60 + (+p.second);
+    let left = 21 * 3600 - s; if (left <= 0) left += 86400;
+    backupEl.textContent = `${pad(Math.floor(left / 3600))}:${pad(Math.floor(left / 60) % 60)}:${pad(left % 60)}`;
+  };
+  tick();
+  setTimeout(() => { tick(); setInterval(tick, 1000); }, 1000 - (Date.now() % 1000));
+
+  // ---------- belépők ----------
+  const rio = io(es => es.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('in'); rio.unobserve(e.target); }
+  }), { rootMargin: '0px 0px -10% 0px', threshold: .12 });
+  $$('.rv').forEach(el => rio.observe(el));
+
+  // képernyőn kívül a dekoratív végtelen animációk szünetelnek
+  const aio = io(es => es.forEach(e => e.target.classList.toggle('idle', !e.isIntersecting)), { rootMargin: '120px 0px' });
+  $$('[data-anim]').forEach(el => aio.observe(el));
+
+  // ---------- navigáció: aktív szekció + csúszó jelölő az üveg sávban ----------
+  const bar = $('#links'), mark = $('.links-mark', bar);
+  const links = $$('a', bar);
+  const sections = links.map(a => $(a.hash));
+  const hint = $('#hint');
+  let active;
+  const placeMark = a => {
+    bar.classList.toggle('has-mark', !!a);
+    if (a) { mark.style.setProperty('--x', a.offsetLeft - 0 + 'px'); mark.style.setProperty('--w', a.offsetWidth + 'px'); }
+  };
+  const onScroll = () => {
+    let cur = null;
+    sections.forEach((s, i) => { if (s && s.getBoundingClientRect().top < innerHeight * .45) cur = links[i]; });
+    if (cur !== active) {
+      active = cur;
+      links.forEach(a => a === cur ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+      placeMark(cur);
+    }
+    hint.classList.toggle('gone', scrollY > 40);
+  };
+  let navTick = false;
+  addEventListener('scroll', () => { if (!navTick) { navTick = true; requestAnimationFrame(() => { onScroll(); navTick = false; }); } }, { passive: true });
+  addEventListener('resize', () => placeMark(active));
+  d.fonts?.ready.then(() => placeMark(active));
+  onScroll();
+
+  // ---------- mobil menü: teljes képernyős, fókusz a menüben marad ----------
+  const btn = $('#menuBtn'), menu = $('#menu');
+  const isOpen = () => menu.classList.contains('open');
+  const setMenu = open => {
+    btn.setAttribute('aria-expanded', open);
+    btn.setAttribute('aria-label', open ? 'Menü bezárása' : 'Menü megnyitása');
+    btn.textContent = open ? 'Bezár' : 'Menü';
+    menu.classList.toggle('open', open);
+    root.classList.toggle('menu-open', open);
+    if (open) $('a', menu).focus({ preventScroll: true });
+  };
+  btn.addEventListener('click', () => setMenu(!isOpen()));
+  menu.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
+  d.addEventListener('keydown', e => {
+    if (!isOpen()) return;
+    if (e.key === 'Escape') { setMenu(false); btn.focus(); return; }
+    if (e.key === 'Tab') {
+      const f = [btn, ...$$('a', menu)], i = f.indexOf(d.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+    }
+  });
+  matchMedia('(min-width: 861px)').addEventListener('change', e => { if (e.matches && isOpen()) setMenu(false); });
+
+  // ---------- sötét mód: változócsere, áttűnéssel ahol lehet ----------
+  const sw = $('#theme');
+  const applyTheme = dark => {
+    root.classList.toggle('dark', dark);
+    sw.setAttribute('aria-checked', String(dark));
+    themeMeta?.setAttribute('content', dark ? '#000000' : '#FFFFFF');
+    try { localStorage.setItem('xd-theme', dark ? 'dark' : 'light'); } catch (e) {}
+    d.dispatchEvent(new CustomEvent('xd:theme'));
+  };
+  sw.setAttribute('aria-checked', String(root.classList.contains('dark')));
+  themeMeta?.setAttribute('content', root.classList.contains('dark') ? '#000000' : '#FFFFFF');
+  sw.addEventListener('click', () => {
+    const next = !root.classList.contains('dark');
+    sw.classList.add('flipped');
+    if (d.startViewTransition && !reduce) d.startViewTransition(() => applyTheme(next));
+    else applyTheme(next);
+  });
+
+  // ---------- kurzor: négyzetpont + kontextus címke ----------
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    const dot = $('.cur-dot'), tag = $('.cur-tag'), txt = $('b', tag);
+    let label = '';
+    const hostOf = a => { try { return new URL(a.href).host.replace(/^www\./, ''); } catch (e) { return ''; } };
+    const auto = el => {
+      if (el.dataset.cursor !== undefined) return el.dataset.cursor;
+      if (el.matches('a[href^="#"]')) return 'Ugrás';
+      if (el.matches('a[target="_blank"]')) return 'Megnyitás ↗ ' + hostOf(el);
+      if (el.matches('a')) return 'Megnyitás';
+      if (el.matches('button')) return el.getAttribute('aria-label') || el.textContent.trim();
+      return '';
+    };
+    d.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse') return;
+      const t = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+      dot.style.transform = t; tag.style.transform = t;
+      root.classList.add('cur-on');
+      const el = e.target.closest?.('[data-cursor], a[href], button');
+      const l = el ? auto(el) : '';
+      if (l !== label) {
+        label = l;
+        if (l) { const [a, ...rest] = l.split(' '); txt.textContent = ''; txt.append(a + (rest.length ? ' ' : '')); if (rest.length) { const em = d.createElement('em'); em.textContent = rest.join(' '); txt.append(em); } }
+        tag.classList.toggle('show', !!l);
+      }
+      tag.classList.toggle('left', e.clientX > innerWidth - 260);
+    }, { passive: true });
+    d.addEventListener('pointerleave', () => root.classList.remove('cur-on'));
+    addEventListener('blur', () => root.classList.remove('cur-on'));
+  }
+
+  // ---------- l0calh0st terminál: csak láthatóan gépel ----------
+  const out = $('#termOut');
+  const LINES = [
+    ['cmd', 'l0calh0st', ' swarm --scan ./repo'],
+    ['out', '› 4 ágens: coder · reviewer · security · rag'],
+    ['out', '› passkey session ok · SSRF guard aktív'],
+    ['ok',  '✓ átvizsgálás kész, jelentés mentve'],
+    ['cmd', 'l0calh0st', ' read https://example.com'],
+    ['out', '› URL ellenőrizve · privát címek tiltva'],
+  ];
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let termVis = false, wake = null, termStarted = false;
+  const whenVisible = () => termVis ? Promise.resolve() : new Promise(r => { wake = r; });
+  const cmdRow = (bin, rest) => {
+    const row = d.createElement('div'); row.className = 'cmd';
+    const pr = d.createElement('span'); pr.className = 'pr'; pr.textContent = '~ ';
+    const b = d.createElement('b'); b.textContent = bin;
+    const t = d.createElement('span'); t.textContent = rest;
+    row.append(pr, b, t); return { row, t };
+  };
+  const caret = () => { const c = d.createElement('span'); c.className = 'caret'; return c; };
+  const renderStatic = () => {
+    out.textContent = '';
+    LINES.forEach(([k, a, b]) => {
+      if (k === 'cmd') out.append(cmdRow(a, b).row);
+      else { const r = d.createElement('div'); r.className = k; r.textContent = a; out.append(r); }
+    });
+  };
+  const runTerm = async () => {
+    for (;;) {
+      if (reduce) { renderStatic(); return; }
+      out.textContent = '';
+      for (const [k, a, b] of LINES) {
+        await whenVisible();
+        if (k === 'cmd') {
+          const { row, t } = cmdRow(a, ''); const c = caret(); row.append(c); out.append(row);
+          for (const ch of b) { t.textContent += ch; await sleep(26 + Math.random() * 36); }
+          await sleep(300); c.remove();
+        } else {
+          const r = d.createElement('div'); r.className = k; r.textContent = a; out.append(r);
+          await sleep(420);
+        }
+      }
+      const end = d.createElement('div'); const pr = d.createElement('span'); pr.className = 'pr'; pr.textContent = '~ '; end.append(pr, caret()); out.append(end);
+      await sleep(4200);
+    }
+  };
+  io(([e]) => {
+    termVis = e.isIntersecting;
+    if (termVis) { wake?.(); wake = null; if (!termStarted) { termStarted = true; runTerm(); } }
+  }, { threshold: .3 }).observe($('#term'));
+
+  // ---------- SafeFrame: adaptív FPS kijelző, csak láthatóan ----------
+  const sf = $('#sf'), fpsLabel = $('#fpsLabel');
+  const FPS = [['2', 'olvasás'], ['4', 'lassú mozgás'], ['10', 'görgetés, videó']];
+  let fi = 0, fpsTimer = 0;
+  io(([e]) => {
+    clearInterval(fpsTimer);
+    sf.classList.toggle('paused-anim', !e.isIntersecting);
+    if (e.isIntersecting && !reduce) fpsTimer = setInterval(() => {
+      fi = (fi + 1) % FPS.length;
+      sf.dataset.fps = FPS[fi][0]; fpsLabel.textContent = FPS[fi][1];
+    }, 2200);
+  }).observe(sf);
+
+  // ============================================================
+  // HERO: a klaszter térben. Saját vetítés canvas 2D-n, függőség nélkül.
+  // A pontok a valódi node-ok és szolgáltatások (ugyanaz, mint a Homelab
+  // szekcióban). Húzással forgatható, a mutató alatti pont neve a kurzoron.
+  // ============================================================
+  const cv = $('#cluster');
+  const ctx = cv.getContext('2d');
+  const NODES = [
+    { id: 'cf', p: [0, -1.1, 0], name: 'Cloudflare Tunnel', sub: '0 nyitott port', edge: true },
+    { id: 'px', p: [-.92, 0, .3], name: 'prxmox', sub: 'PVE 9 · LXC', sat: ['xdrandom.me · web', 'gateway · tunnel, NPM', 'Grafana + InfluxDB · metrikák', 'Uptime Kuma · monitor', 'Speedtest Tracker · sávszél', 'Liquid Glass dashboard · kezdőlap', 'SafeFrame relé · párosítás, frissítés', 'Wake-on-LAN Hub · API'] },
+    { id: 'pl', p: [.92, 0, -.3], name: 'pve-laptop', sub: 'PVE 9 · umbrelOS VM', sat: ['Home Assistant · smart home', 'Immich · fotók', 'OpenClaw · asszisztens', 'l0calh0st · AI bridge', 'xdrop · fájlmegosztás', 'Tailscale · exit node'] },
+    { id: 'gf', p: [-.62, 1.02, -.6], name: 'gcp', sub: 'Frankfurt' },
+    { id: 'gi', p: [.62, 1.02, .6], name: 'gcp', sub: 'Iowa' },
+  ];
+  const byId = Object.fromEntries(NODES.map(n => [n.id, n]));
+  const EDGES = [['cf', 'px', 'tunnel'], ['cf', 'pl', 'tunnel'], ['px', 'pl', 'lan'], ['px', 'gf', 'ts'], ['pl', 'gi', 'ts']];
+  const LBL = { tunnel: 'Cloudflare Tunnel', lan: 'LAN', ts: 'Tailscale' };
+  let W = 0, H = 0, dpr = 1, R = 1, CX = 0, CY = 0;
+  let yaw = -.55, pitch = .34, vyaw = 0, vpitch = 0, t0 = performance.now(), time = 0;
+  let drag = null, hover = null, mouse = null, visible = true, raf = 0;
+  let C = {};
+  const readColors = () => {
+    const cs = getComputedStyle(root);
+    C = { fg: cs.getPropertyValue('--fg').trim(), grey: cs.getPropertyValue('--grey').trim(), line: cs.getPropertyValue('--line').trim(), accent: cs.getPropertyValue('--accent').trim(), bg: cs.getPropertyValue('--bg').trim() };
+  };
+  readColors();
+  d.addEventListener('xd:theme', () => { readColors(); kick(); });
+
+  const resize = () => {
+    const r = cv.getBoundingClientRect();
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    W = r.width; H = r.height;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    const wide = W > 640;
+    R = Math.min(W * (wide ? .2 : .34), H * (wide ? .235 : .32));
+    CX = W * (wide ? .53 : .5); CY = H * (wide ? .43 : .5);
+    kick();
+  };
+  new ResizeObserver(resize).observe(cv);
+
+  const rot = ([x, y, z]) => {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
+    return [x1, y * cp - z1 * sp, y * sp + z1 * cp];
+  };
+  const F = 3.4;
+  const proj = p => { const [x, y, z] = rot(p); const s = F / (F + z); return { x: CX + x * s * R, y: CY + y * s * R, s, z }; };
+  const alphaOf = z => Math.max(.28, Math.min(1, .66 - z * .38));
+  const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const ringPt = (c, r, a, tilt) => [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r * Math.cos(tilt), c[2] + Math.sin(a) * r * Math.sin(tilt)];
+  const CUBE = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
+  const CUBE_E = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+
+  const text = (s, x, y, color, align = 'left') => {
+    ctx.fillStyle = color; ctx.textAlign = align;
+    ctx.fillText(s.toUpperCase(), x, y);
+  };
+
+  let pick = [];
+  const draw = () => {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.font = '400 10px "DM Mono", ui-monospace, monospace';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0.34px';
+    pick = [];
+
+    // keret: három nagy kör, mint egy giroszkóp
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1;
+    [(c, s) => [c, 0, s], (c, s) => [c, s, 0], (c, s) => [0, s, c]].forEach(plane => {
+      ctx.beginPath();
+      for (let i = 0; i <= 96; i++) {
+        const a = i / 96 * Math.PI * 2;
+        const q = proj(plane(Math.cos(a) * 1.32, Math.sin(a) * 1.32)); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y);
+      }
+      ctx.stroke();
+    });
+
+    // élek
+    EDGES.forEach(([a, b, kind]) => {
+      const A = proj(byId[a].p), B = proj(byId[b].p);
+      ctx.globalAlpha = alphaOf((A.z + B.z) / 2);
+      ctx.strokeStyle = C.fg; ctx.lineWidth = 1;
+      ctx.setLineDash(kind === 'ts' ? [1, 5] : kind === 'tunnel' ? [5, 7] : []);
+      ctx.lineDashOffset = kind === 'tunnel' ? -time * 18 : 0;
+      ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+      ctx.setLineDash([]);
+      pick.push({ x: (A.x + B.x) / 2, y: (A.y + B.y) / 2, r: 12, label: LBL[kind] });
+    });
+    ctx.globalAlpha = 1;
+
+    // csomagok a tunnelen befelé
+    EDGES.filter(e => e[2] !== 'ts').forEach(([a, b, kind], ei) => {
+      const n = kind === 'lan' ? 2 : 3;
+      for (let k = 0; k < n; k++) {
+        let t = (time * (kind === 'lan' ? .16 : .22) + k / n + ei * .13) % 1;
+        if (kind === 'lan' && k % 2) t = 1 - t;
+        const q = proj(lerp3(byId[a].p, byId[b].p, t));
+        const s = 3.2 * q.s;
+        ctx.fillStyle = C.accent; ctx.globalAlpha = Math.sin(t * Math.PI) * .9 + .1;
+        ctx.fillRect(q.x - s / 2, q.y - s / 2, s, s);
+      }
+    });
+    ctx.globalAlpha = 1;
+
+    // node-ok: drótváz kockák, körülöttük a szolgáltatások pályán
+    const labels = [];
+    NODES.forEach((n, ni) => {
+      const P = proj(n.p);
+      if (n.sat) {
+        const tilt = 1.15 + ni * .2, r = .36;
+        ctx.strokeStyle = C.grey; ctx.lineWidth = .75; ctx.globalAlpha = alphaOf(P.z) * .7;
+        ctx.beginPath();
+        for (let i = 0; i <= 64; i++) { const q = proj(ringPt(n.p, r, i / 64 * Math.PI * 2, tilt)); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); }
+        ctx.stroke();
+        n.sat.forEach((s, si) => {
+          const a = si / n.sat.length * Math.PI * 2 + ni + time * .12;
+          const q = proj(ringPt(n.p, r, a, tilt));
+          const hot = hover && hover.label === n.name + ' · ' + s;
+          const z = hot ? 5 : 2.6;
+          ctx.globalAlpha = hot ? 1 : alphaOf(q.z);
+          ctx.fillStyle = hot ? C.accent : C.fg;
+          ctx.fillRect(q.x - z / 2, q.y - z / 2, z, z);
+          if (hot) { ctx.strokeStyle = C.fg; ctx.lineWidth = 1; ctx.strokeRect(q.x - z / 2, q.y - z / 2, z, z); }
+          pick.push({ x: q.x, y: q.y, r: 11, label: n.name + ' · ' + s, z: q.z });
+        });
+      }
+      const h = n.edge ? .085 : .07;
+      const pts = CUBE.map(c => proj([n.p[0] + c[0] * h, n.p[1] + c[1] * h, n.p[2] + c[2] * h]));
+      ctx.globalAlpha = alphaOf(P.z);
+      if (n.edge) {
+        ctx.fillStyle = C.accent;
+        ctx.beginPath(); [0, 1, 5, 4].forEach((i, k) => k ? ctx.lineTo(pts[i].x, pts[i].y) : ctx.moveTo(pts[i].x, pts[i].y)); ctx.closePath(); ctx.fill();
+      }
+      ctx.strokeStyle = C.fg; ctx.lineWidth = 1;
+      ctx.beginPath(); CUBE_E.forEach(([a, b]) => { ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); }); ctx.stroke();
+      ctx.globalAlpha = 1;
+      labels.push({ n, P });
+      pick.push({ x: P.x, y: P.y, r: 24, label: n.name + ' · ' + n.sub, z: P.z, node: true });
+    });
+
+    // címkék a kockák mellett
+    labels.forEach(({ n, P }) => {
+      const right = P.x < CX + R * .9;
+      const x = P.x + (right ? 1 : -1) * (34 * P.s), y = P.y - 2;
+      ctx.globalAlpha = Math.max(.5, alphaOf(P.z));
+      text(n.name, x, y, C.fg, right ? 'left' : 'right');
+      text(n.sub, x, y + 13, C.grey, right ? 'left' : 'right');
+      ctx.globalAlpha = 1;
+    });
+
+    // a mutató alatti szolgáltatás neve a pont mellett
+    if (hover && !hover.node && hover.x != null) {
+      ctx.strokeStyle = C.fg; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(hover.x + 5, hover.y); ctx.lineTo(hover.x + 18, hover.y); ctx.stroke();
+    }
+  };
+
+  const findHover = () => {
+    if (!mouse || drag) return null;
+    let best = null, bd = Infinity;
+    pick.forEach(p => {
+      const dd = Math.hypot(p.x - mouse.x, p.y - mouse.y);
+      if (dd < p.r && dd < bd + (p.node ? 6 : 0)) { best = p; bd = dd; }
+    });
+    return best;
+  };
+
+  const frame = now => {
+    raf = 0;
+    const dt = Math.min(.05, (now - t0) / 1000); t0 = now;
+    if (!reduce) time += dt;
+    if (!drag) {
+      yaw += vyaw; pitch += vpitch;
+      vyaw *= .94; vpitch *= .9;
+      if (!reduce) yaw += dt * .07;
+    }
+    pitch = Math.max(-.15, Math.min(.95, pitch));
+    draw();
+    const h = findHover();
+    const lab = h ? h.label : '';
+    if ((hover && hover.label) !== (h && h.label)) { hover = h; draw(); }
+    else hover = h;
+    cv.dataset.cursor = drag ? 'Forgatás' : (lab || 'Húzd a forgatáshoz');
+    if (visible && !d.hidden && (!reduce || Math.abs(vyaw) > 1e-4 || Math.abs(vpitch) > 1e-4)) raf = requestAnimationFrame(frame);
+  };
+  function kick() { if (!raf && W) { t0 = performance.now(); raf = requestAnimationFrame(frame); } }
+
+  io(([e]) => { visible = e.isIntersecting; if (visible) kick(); }).observe(cv);
+  d.addEventListener('visibilitychange', () => { if (!d.hidden) kick(); });
+  mqReduce.addEventListener?.('change', e => { reduce = e.matches; kick(); });
+
+  const local = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  cv.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    drag = { ...local(e), id: e.pointerId, moved: false };
+    vyaw = vpitch = 0;
+    cv.setPointerCapture(e.pointerId);
+    cv.classList.add('grabbing');
+  });
+  cv.addEventListener('pointermove', e => {
+    mouse = local(e);
+    if (drag && drag.id === e.pointerId) {
+      const dx = mouse.x - drag.x, dy = mouse.y - drag.y;
+      drag.x = mouse.x; drag.y = mouse.y;
+      yaw += dx * .006; pitch += dy * .004;
+      vyaw = dx * .006; vpitch = dy * .004;
+    }
+    cv.dataset.cursor = drag ? 'Forgatás' : ((findHover() || {}).label || 'Húzd a forgatáshoz');
+    kick();
+  });
+  const end = e => { if (drag && drag.id === e.pointerId) { drag = null; cv.classList.remove('grabbing'); kick(); } };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+  cv.addEventListener('pointerleave', () => { mouse = null; hover = null; kick(); });
+  d.fonts?.ready.then(kick);
+  requestAnimationFrame(() => cv.classList.add('ready'));
+})();
+</script>
+
+<!-- wobli rajzok (MIT, vendor/wobli): szürke árnyalatok és a kiemelőszín;
+     a motor képernyőn kívül nem fest, csökkentett mozgásnál állóképet mutat.
+     Sötét módban a CSS fordítja át őket (invert + hue-rotate). -->
+<script type="module">
+import { play, RISO } from '/vendor/wobli/engine.js';
+import serverStatus from '/vendor/wobli/icons/server-status.js';
+import securityCamera from '/vendor/wobli/icons/security-camera.js';
+import containerStack from '/vendor/wobli/icons/container-stack.js';
+import shieldProtect from '/vendor/wobli/icons/shield-protect.js';
+import neuralNetwork from '/vendor/wobli/icons/neural-network.js';
+import cloudUpload from '/vendor/wobli/icons/cloud-upload.js';
+import backupRestore from '/vendor/wobli/icons/backup-restore.js';
+
+const ICONS = {
+  'server-status': serverStatus, 'security-camera': securityCamera, 'container-stack': containerStack,
+  'shield-protect': shieldProtect, 'neural-network': neuralNetwork, 'cloud-upload': cloudUpload, 'backup-restore': backupRestore,
+};
+const SIGNAL = { ...RISO, main: '#DADADA', tint: '#F1F1F1', gold: '#00E25B', ok: '#00E25B', hot: '#9E9E9E', deep: '#1A1A1A', white: '#FFFFFF', grey: '#C8C8C8', paper: '#F7F7F7', ink: '#000000' };
+
+document.querySelectorAll('canvas[data-icon]').forEach((canvas, i) => {
+  const icon = ICONS[canvas.dataset.icon];
+  if (!icon) return;
+  const enter = canvas.dataset.enter === undefined ? undefined : Number(canvas.dataset.enter);
+  play(canvas, icon, { palette: SIGNAL, offset: i * 37, enter });
+});
+</script>
+</body>
+</html>
